@@ -79,6 +79,12 @@ presence, oneof active-case semantics, or deterministic map serialization.
 Generated accessors and producers in other languages must use compatible
 schemas.
 
+When building from this source tree, an alias must have one repeated field
+numbered 1. Marking that field as deprecated makes the writer emit an empty
+message. For such schemas, regenerate the C# accessor with a generator that
+emits an ordinary message class for the deprecated alias. Older generators
+through v1.2.6 emit a container accessor that can reject the empty message.
+
 ## Reflection
 
 The writer uses the descriptor exposed by `Google.Protobuf.IMessage` internally.

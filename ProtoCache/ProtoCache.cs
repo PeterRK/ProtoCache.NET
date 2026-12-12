@@ -3,9 +3,12 @@
 // license that can be found in the LICENSE file.
 
 using Google.Protobuf;
+using Google.Protobuf.Collections;
 using Google.Protobuf.Reflection;
 using System.Collections;
 using System.Buffers.Binary;
+using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace ProtoCache {
@@ -46,13 +49,15 @@ namespace ProtoCache {
             return data;
         }
 
-        public static byte[] Serialize(IMessage message) {
-            var descriptor = message.Descriptor;
+        private sealed record WritePlan(FieldDescriptor[] Fields, bool IsAlias);
+        private static readonly ConditionalWeakTable<MessageDescriptor, WritePlan> plans = new();
+
+        private static WritePlan CreatePlan(MessageDescriptor descriptor) {
             var originFields = descriptor.Fields.InFieldNumberOrder();
             if (originFields.Count == 0) {
                 throw new ArgumentException(string.Format("no fields in {0}", descriptor.FullName));
             }
-            int maxId = originFields.Last().FieldNumber;
+            int maxId = originFields[^1].FieldNumber;
             if (maxId > (12 + 25 * 255)) {
                 throw new ArgumentException(string.Format("too many fields in {0}", descriptor.FullName));
             }
@@ -65,61 +70,43 @@ namespace ProtoCache {
                 throw new ArgumentException(string.Format(
                     "container alias must be repeated and numbered 1: {0}", descriptor.FullName));
             }
-            var fields = new FieldDescriptor[maxId];
-            foreach (var field in originFields) {
-                if (!isAlias && field.GetOptions()?.Deprecated == true) {
-                    continue;
+            // Keep only local metadata. Resolving child plans here would recurse on cyclic schemas.
+            var fields = originFields.Where(field => field.GetOptions()?.Deprecated != true).ToArray();
+            return new WritePlan(fields, isAlias && fields.Length != 0);
+        }
+
+        public static byte[] Serialize(IMessage message) {
+            var plan = plans.GetValue(message.Descriptor, CreatePlan);
+            var fields = plan.Fields;
+            if (fields.Length == 0) {
+                return new byte[4];
+            }
+            if (plan.IsAlias) {
+                var field = fields[0];
+                var unit = SerializeField(message, field);
+                if (unit != null) {
+                    return unit;
                 }
-                fields[field.FieldNumber - 1] = field;
+                // Empty aliases still need a header of the correct container type.
+                return UInt32Bytes(field.IsMap ? 5U << 28 : field.FieldType == FieldType.Bool ? 0U : 1U);
             }
 
-            var parts = new List<byte[]?>();
+            Span<byte[]?> parts = new byte[]?[fields[^1].FieldNumber];
             foreach (var field in fields) {
-                if (field == null) {
-                    parts.Add(null);
-                    continue;
-                }
-                if (field.IsMap) {
-                    parts.Add(SerializeMap(field, field.Accessor.GetValue(message)));
-                } else if (field.IsRepeated) {
-                    parts.Add(SerializeList(field, field.Accessor.GetValue(message)));
-                } else {
-                    parts.Add(SerializeField(field, field.Accessor.GetValue(message)));
-                }
+                parts[field.FieldNumber - 1] = SerializeField(message, field);
+            }
+            while (!parts.IsEmpty && parts[^1] == null) {
+                parts = parts[..^1];
+            }
+            if (parts.IsEmpty) {
+                return new byte[4];
             }
 
-            if (isAlias) {
-                // trim message wrapper
-                var unit = parts[0];
-                if (unit == null) {
-                    unit = new byte[4];
-                    if (fields[0].IsMap) {
-                        BinaryPrimitives.WriteUInt32LittleEndian(unit, (uint)5 << 28);
-                    } else if (fields[0].FieldType != FieldType.Bool) {
-                        BinaryPrimitives.WriteUInt32LittleEndian(unit, (uint)1);
-                    }
-                }
-                return unit;
-            }
-
-            while (parts.Count > 0 && parts.Last() == null) {
-                parts.RemoveAt(parts.Count - 1);
-            }
-            if (parts.Count == 0) {
-                var unit = new byte[4];
-                BinaryPrimitives.WriteUInt32LittleEndian(unit, 0);
-                return unit;
-            }
-
-            int section = (parts.Count + 12) / 25;
-            if (section > 0xff) {
-                throw new Exception("too many fields");
-            }
-
+            int section = (parts.Length + 12) / 25;
             int size = 1 + section * 2;
             int cnt = 0;
             uint head = (uint)section;
-            for (int i = 0; i < Math.Min(12, parts.Count); i++) {
+            for (int i = 0; i < Math.Min(12, parts.Length); i++) {
                 var one = parts[i];
                 if (one == null) {
                     continue;
@@ -134,7 +121,7 @@ namespace ProtoCache {
                     cnt += 1;
                 }
             }
-            for (int i = 12; i < parts.Count; i++) {
+            for (int i = 12; i < parts.Length; i++) {
                 var one = parts[i];
                 if (one == null) {
                     continue;
@@ -152,8 +139,8 @@ namespace ProtoCache {
             BinaryPrimitives.WriteUInt32LittleEndian(data, head);
 
             int off = 4;
-            for (int i = 12; i < parts.Count;) {
-                int next = Math.Min(i + 25, parts.Count);
+            for (int i = 12; i < parts.Length;) {
+                int next = Math.Min(i + 25, parts.Length);
                 if (cnt >= (1 << 14)) {
                     throw new ArgumentException("message parts overflow");
                 }
@@ -248,7 +235,14 @@ namespace ProtoCache {
             return data;
         }
 
-        private static byte[]? SerializeField(FieldDescriptor field, object value) {
+        private static byte[]? SerializeField(IMessage message, FieldDescriptor field) {
+            var value = field.Accessor.GetValue(message);
+            if (field.IsMap) {
+                return SerializeMap(field, value);
+            }
+            if (field.IsRepeated) {
+                return SerializeList(field, value);
+            }
             switch (field.FieldType) {
                 case FieldType.Message: {
                         if (value == null) {
@@ -504,25 +498,39 @@ namespace ProtoCache {
             ret.width *= 4;
 
             int off = 4;
+            int tail = off + parts.Length * ret.width;
             foreach (var one in parts) {
-                if (one.Length <= ret.width) {
-                    Array.Copy(one, 0, data, off, one.Length);
-                }
-                off += ret.width;
-            }
-            int tail = off;
-            off = 4;
-            foreach (var one in parts) {
-                if (one.Length > ret.width) {
-                    BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan()[off..], (uint)(tail - off) | 3);
-                    Array.Copy(one, 0, data, tail, one.Length);
-                    tail += one.Length;
-                }
+                WriteElement(data, off, ret.width, one, ref tail);
                 off += ret.width;
             }
             if (tail != data.Length) {
                 throw new Exception("size mismatch");
             }
+            return data;
+        }
+
+        private static void WriteElement(byte[] data, int off, int width, byte[] value, ref int tail) {
+            if (value.Length <= width) {
+                value.CopyTo(data, off);
+            } else {
+                BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(off), (uint)(tail - off) | 3);
+                value.CopyTo(data, tail);
+                tail += value.Length;
+            }
+        }
+
+        private static byte[] CreateMap(PerfectHash index, int keyWords, int valueWords,
+                                        long bodyWords, out int bodyOffset) {
+            int indexWords = (index.ByteSize + 3) / 4;
+            long size = indexWords + bodyWords;
+            if (size > Array.MaxLength / 4) {
+                throw new ArgumentException("map size overflow");
+            }
+            var data = new byte[(int)size * 4];
+            index.Data.CopyTo(data);
+            uint mark = (uint)index.Size | ((uint)keyWords << 30) | ((uint)valueWords << 28);
+            BinaryPrimitives.WriteUInt32LittleEndian(data, mark);
+            bodyOffset = indexWords * 4;
             return data;
         }
 
@@ -531,122 +539,45 @@ namespace ProtoCache {
             if (dict.Count == 0) {
                 return null;
             }
+            switch (obj) {
+                case MapField<int, int> pairs: return SerializeIntegerMap(pairs);
+                case MapField<uint, uint> pairs: return SerializeIntegerMap(pairs);
+                case MapField<long, long> pairs: return SerializeIntegerMap(pairs);
+                case MapField<ulong, ulong> pairs: return SerializeIntegerMap(pairs);
+            }
+
             var fields = field.MessageType.Fields.InFieldNumberOrder();
             var keyField = fields[0];
             var valueField = fields[1];
+            if (keyField.FieldType is not (FieldType.String
+                or FieldType.Int32 or FieldType.SInt32 or FieldType.SFixed32 or FieldType.UInt32 or FieldType.Fixed32
+                or FieldType.Int64 or FieldType.SInt64 or FieldType.SFixed64 or FieldType.UInt64 or FieldType.Fixed64)) {
+                throw new ArgumentException($"unsupported map key type: {keyField.FieldType}");
+            }
 
             var keys = new byte[dict.Count][];
             var values = new byte[dict.Count][];
-            PerfectHash.IKeySource reader;
-            switch (keyField.FieldType) {
-                case FieldType.String: {
-                        FillMapEntries(dict, (DictionaryEntry entry, int i) => {
-                            keys[i] = Serialize((string)entry.Key);
-                            values[i] = SerializeMapValue(valueField, entry.Value!);
-                        });
-                        reader = new StrReader(keys);
-                        break;
-                    }
-                case FieldType.Fixed64:
-                case FieldType.UInt64: {
-                        FillMapEntries(dict, (DictionaryEntry entry, int i) => {
-                            keys[i] = UInt64Bytes((ulong)entry.Key);
-                            values[i] = SerializeMapValue(valueField, entry.Value!);
-                        });
-                        reader = new SimpleReader(keys);
-                        break;
-                    }
-                case FieldType.SFixed64:
-                case FieldType.SInt64:
-                case FieldType.Int64: {
-                        FillMapEntries(dict, (DictionaryEntry entry, int i) => {
-                            keys[i] = Int64Bytes((long)entry.Key);
-                            values[i] = SerializeMapValue(valueField, entry.Value!);
-                        });
-                        reader = new SimpleReader(keys);
-                        break;
-                    }
-                case FieldType.Fixed32:
-                case FieldType.UInt32: {
-                        FillMapEntries(dict, (DictionaryEntry entry, int i) => {
-                            keys[i] = UInt32Bytes((uint)entry.Key);
-                            values[i] = SerializeMapValue(valueField, entry.Value!);
-                        });
-                        reader = new SimpleReader(keys);
-                        break;
-                    }
-                case FieldType.SFixed32:
-                case FieldType.SInt32:
-                case FieldType.Int32: {
-                        FillMapEntries(dict, (DictionaryEntry entry, int i) => {
-                            keys[i] = Int32Bytes((int)entry.Key);
-                            values[i] = SerializeMapValue(valueField, entry.Value!);
-                        });
-                        reader = new SimpleReader(keys);
-                        break;
-                    }
-                default:
-                    throw new ArgumentException(string.Format("unsupported map key type: {0}", keyField.FieldType));
+            int i = 0;
+            foreach (DictionaryEntry entry in dict) {
+                keys[i] = SerializeMapValue(keyField, entry.Key);
+                values[i] = SerializeMapValue(valueField, entry.Value!);
+                i++;
             }
 
-            var index = PerfectHash.Build(reader);
-            var outKeys = new byte[dict.Count][];
-            var outValues = new byte[dict.Count][];
-            reader.Reset();
-            for (int i = 0; i < dict.Count; i++) {
-                int pos = index.Locate(reader.Next());
-                outKeys[pos] = keys[i];
-                outValues[pos] = values[i];
-            }
-
-            int indexSize = (index.ByteSize + 3) / 4;
-            var k = DetectBestArray(outKeys);
-            var v = DetectBestArray(outValues);
-
-            long size = indexSize;
-            size += k.size + v.size;
-            if (size >= (1 << 30)) {
-                throw new ArgumentException("map size overflow");
-            }
-            var data = new byte[(int)size * 4];
-            index.Data.CopyTo(data);
-            var mark = BinaryPrimitives.ReadUInt32LittleEndian(data);
-            mark |= ((uint)k.width << 30) | ((uint)v.width << 28);
-            BinaryPrimitives.WriteUInt32LittleEndian(data, mark);
-
-            k.width *= 4;
-            v.width *= 4;
-
-            int off = indexSize * 4;
-            for (int i = 0; i < dict.Count; i++) {
-                var key = outKeys[i];
-                var val = outValues[i];
-                if (key.Length <= k.width) {
-                    Array.Copy(key, 0, data, off, key.Length);
-                }
-                off += k.width;
-                if (val.Length <= v.width) {
-                    Array.Copy(val, 0, data, off, val.Length);
-                }
-                off += v.width;
-            }
-            int tail = off;
-            off = indexSize * 4;
-            for (int i = 0; i < dict.Count; i++) {
-                var key = outKeys[i];
-                var val = outValues[i];
-                if (key.Length > k.width) {
-                    BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan()[off..], (uint)(tail - off) | 3);
-                    Array.Copy(key, 0, data, tail, key.Length);
-                    tail += key.Length;
-                }
-                off += k.width;
-                if (val.Length > v.width) {
-                    BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan()[off..], (uint)(tail - off) | 3);
-                    Array.Copy(val, 0, data, tail, val.Length);
-                    tail += val.Length;
-                }
-                off += v.width;
+            PerfectHash.IKeySource reader = keyField.FieldType == FieldType.String
+                ? new StrReader(keys) : new SimpleReader(keys);
+            var index = PerfectHash.BuildWithOrder(reader, out var order);
+            var k = DetectBestArray(keys);
+            var v = DetectBestArray(values);
+            var data = CreateMap(index, k.width, v.width, k.size + v.size, out int off);
+            int keyWidth = k.width * 4;
+            int valueWidth = v.width * 4;
+            int tail = off + order.Length * (keyWidth + valueWidth);
+            foreach (int input in order) {
+                WriteElement(data, off, keyWidth, keys[input], ref tail);
+                off += keyWidth;
+                WriteElement(data, off, valueWidth, values[input], ref tail);
+                off += valueWidth;
             }
             if (tail != data.Length) {
                 throw new Exception("size mismatch");
@@ -654,11 +585,34 @@ namespace ProtoCache {
             return data;
         }
 
-        private static void FillMapEntries(IDictionary dict, Action<DictionaryEntry, int> fill) {
-            int i = 0;
-            foreach (DictionaryEntry entry in dict) {
-                fill(entry, i++);
+        // Keep fixed-width pairs together to avoid boxing and two byte arrays per entry.
+        private static byte[] SerializeIntegerMap<T>(MapField<T, T> pairs) where T : struct, IBinaryInteger<T> {
+            int width = T.Zero.GetByteCount();
+            int stride = 2 * width;
+            var entries = new byte[checked(pairs.Count * stride)];
+            int pos = 0;
+            foreach (var pair in pairs) {
+                // The default IBinaryInteger.WriteLittleEndian implementation boxes the receiver.
+                if (!pair.Key.TryWriteLittleEndian(entries.AsSpan(pos, width), out _) ||
+                    !pair.Value.TryWriteLittleEndian(entries.AsSpan(pos + width, width), out _)) {
+                    throw new InvalidOperationException("integer map width mismatch");
+                }
+                pos += stride;
             }
+            var index = PerfectHash.BuildWithOrder(new IntegerKeys(entries, width), out var order);
+            var data = CreateMap(index, width / 4, width / 4, entries.Length / 4, out int off);
+            foreach (int input in order) {
+                entries.AsSpan(input * stride, stride).CopyTo(data.AsSpan(off));
+                off += stride;
+            }
+            return data;
+        }
+
+        private sealed class IntegerKeys(byte[] entries, int width) : PerfectHash.IKeySource {
+            private int idx;
+            public void Reset() => idx = 0;
+            public int Total() => entries.Length / (2 * width);
+            public ReadOnlySpan<byte> Next() => entries.AsSpan(idx++ * 2 * width, width);
         }
 
         private static byte[] SerializeMapValue(FieldDescriptor field, object value) {

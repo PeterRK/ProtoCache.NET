@@ -91,8 +91,29 @@ namespace ProtoCache {
         }
 
 
-        private static byte[] Build(IKeySource src, int width) {
-            var size = src.Total();
+        /// <summary>Builds an index from stable, unique key bytes.</summary>
+        /// <remarks>The seed search is bounded. If no graph can be built, this method throws.</remarks>
+        public static PerfectHash Build(IKeySource src) => Build(src, false, out _);
+
+        internal static PerfectHash BuildWithOrder(IKeySource src, out int[] order) =>
+            Build(src, true, out order);
+
+        private static PerfectHash Build(IKeySource src, bool needOrder, out int[] order) {
+            int size = src.Total();
+            if (size < 0 || size > 0xfffffff) {
+                throw new ArgumentException("illegal size");
+            }
+            order = [];
+            if (size < 2) {
+                if (needOrder && size == 1) {
+                    order = [0];
+                }
+                var header = new byte[4];
+                BinaryPrimitives.WriteInt32LittleEndian(header, size);
+                return new PerfectHash(header, size, 0);
+            }
+
+            int width = size > 0xffff ? 4 : size > 0xff ? 2 : 1;
             var section = CalcSectionSize(size);
             var bmsz = CalcBitmapSize(section);
             var bytes = 8 + bmsz;
@@ -147,32 +168,16 @@ namespace ProtoCache {
                         throw new Exception("item lost");
                     }
                 }
-                return data;
+                var index = new PerfectHash(data, size, section);
+                if (needOrder) {
+                    // Mapping consumed the peel queue. Reuse it for slot -> input index.
+                    order = free;
+                    graph.FillOrder(index, order);
+                }
+                return index;
             }
 
             throw new Exception("fail to build perfect-hash");
-        }
-
-        /// <summary>Builds an index from stable, unique key bytes.</summary>
-        /// <remarks>The seed search is bounded. If no graph can be built, this method throws.</remarks>
-        public static PerfectHash Build(IKeySource src) {
-            int size = src.Total();
-            if (size < 0 || size > 0xfffffff) {
-                throw new ArgumentException("illegal size");
-            }
-            byte[] data;
-            if (size > 0xffff) {
-                data = Build(src, 4);
-            } else if (size > 0xff) {
-                data = Build(src, 2);
-            } else if (size > 1) {
-                data = Build(src, 1);
-            } else {
-                data = new byte[4];
-                BinaryPrimitives.WriteInt32LittleEndian(data, size);
-                return new PerfectHash(data, size, 0);
-            }
-            return new PerfectHash(data, size, CalcSectionSize(size));
         }
 
         public int Locate(ReadOnlySpan<byte> key) {
@@ -181,6 +186,10 @@ namespace ProtoCache {
             }
             CalcSlots(data.GetUInt32(4), section, key, out int slot0, out int slot1, out int slot2);
 
+            return LocateSlots(slot0, slot1, slot2);
+        }
+
+        private int LocateSlots(int slot0, int slot1, int slot2) {
             var bitmap = data.Forward(8);
             var table = bitmap.Forward(CalcBitmapSize(section));
 
@@ -305,6 +314,14 @@ namespace ProtoCache {
                 }
 
                 return tail == free.Length;
+            }
+
+            public void FillOrder(PerfectHash index, int[] order) {
+                // Peeling changes the links but preserves each key's three hash slots.
+                for (int i = 0; i < order.Length; i++) {
+                    var edge = Edge(i);
+                    order[index.LocateSlots(edge[0].slot, edge[1].slot, edge[2].slot)] = i;
+                }
             }
 
             public void Mapping(int[] free, BitArray book, Span<byte> data) {
