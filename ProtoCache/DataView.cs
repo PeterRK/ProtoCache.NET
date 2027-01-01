@@ -9,11 +9,11 @@ namespace ProtoCache {
         private readonly byte[] data = data;
         private readonly int start = offset;
 
-        public static readonly DataView Null = new ([], -1);
+        public static readonly DataView Null = default;
         public static readonly DataView Empty = new([], 0);
 
-        public bool IsValid => start >= 0;
-        public int Size => data.Length - start;
+        public bool IsValid => data != null && start >= 0;
+        public int Size => IsValid ? data.Length - start : 0;
         public ReadOnlySpan<byte> Span => data.AsSpan()[start..];
         public ReadOnlyMemory<byte> Memory => new ReadOnlyMemory<byte>(data)[start..];
         public DataView Forward(int delta) => new DataView(data, start + delta);

@@ -29,6 +29,12 @@ jobs:
       - name: Test
         run: dotnet test ProtoCache.Tests/ProtoCache.Tests.csproj --configuration Release --no-build --no-restore
 
+      - name: Validate package and run standalone consumer
+        run: |
+          dotnet pack ProtoCache/ProtoCache.csproj -c Release --no-build --no-restore \
+            -o artifacts/packages -p:PackageVersion=0.1.2-ci
+          NUGET_PACKAGES="$RUNNER_TEMP/consumer" dotnet run --project ProtoCache.PackageTest -c Release
+
       - name: Install FlatBuffers compiler
         run: |
           sudo apt-get update

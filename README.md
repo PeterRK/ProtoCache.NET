@@ -3,8 +3,7 @@
 ProtoCache is a flat binary cache format generated from
 [Proto3 schemas](https://protobuf.dev/programming-guides/proto3/). It supports
 direct field access without first materializing a complete object graph and
-includes compact map support. The portable schema contract is defined by the
-[ProtoCache schema specification](https://github.com/peterrk/protocache/blob/014dcd4e81c2a60121b8eefb2eb42c7eaceace90/schema.md).
+includes compact map support.
 
 |  | Protobuf | ProtoCache | FlatBuffers |
 |:-------|----:|----:|----:|
@@ -13,29 +12,27 @@ includes compact map support. The portable schema contract is defined by the
 
 The benchmark is available in
 [`ProtoCache.Benchmark`](https://github.com/peterrk/ProtoCache.NET/tree/main/ProtoCache.Benchmark).
-Numeric and bytes access is zero-copy. Reading strings and constructing some
-object-oriented wrappers may allocate, so the benchmark represents
-low-deserialization-overhead access rather than universally zero-allocation
-traversal.
+Numeric and bytes access is zero-copy. Reading strings and creating wrappers
+may allocate memory.
 
 ## Requirements
 
 - .NET 10 or later.
-- `protoc` for Protobuf code generation.
-- `protoc-gen-pc.net` from ProtoCache C++ v1.2.1 for typed ProtoCache accessors.
+- `protoc` and `protoc-gen-pc.net` for code generation.
 
 ## Installation
 
 ```sh
-dotnet add package ProtoCache --version 0.1.0
+dotnet add package ProtoCache --version 0.1.1
 ```
 
 ## Code generation
 
-ProtoCache 0.1.0 is paired with `protoc-gen-pc.net` from
+ProtoCache 0.1.x was paired with `protoc-gen-pc.net` from
 [ProtoCache C++ v1.2.1](https://github.com/peterrk/protocache/releases/tag/v1.2.1).
-Follow the C++ repository [build and install instructions](https://github.com/peterrk/protocache/blob/v1.2.1/README.md#build-and-install),
-then invoke the plugin through `protoc`:
+For this source tree or schemas with proto3 `optional` fields, use
+[the generator at c1d594f](https://github.com/peterrk/protocache/blob/c1d594ff3eb8a4e8de8890e594a018c128902a76/README.md#build-and-install)
+or a compatible later version.
 
 ```sh
 protoc --pc.net_out=generated schema.proto
@@ -62,34 +59,40 @@ byte[] ownedData = root.Data.ToArray();
 ```
 
 `ProtoCache.Serialize(Google.Protobuf.IMessage)` is the supported write path.
-Reading uses generated, strongly typed accessors. Numeric fields and bytes are
-read directly from the source buffer; call `.ToArray()` when an independently
-owned bytes value is required.
+Reading requires generated accessors. The .NET runtime provides no dynamic
+message reader. If you use a parameterless constructor, call `Init` before
+reading. Keep the source buffer unchanged while using the accessor. Call
+`.ToArray()` to keep an independent copy of a bytes field.
 
 ## Compatibility
 
 Portable schema rules are defined by the C++ repository
-[`schema.md`](https://github.com/peterrk/protocache/blob/014dcd4e81c2a60121b8eefb2eb42c7eaceace90/schema.md).
+[`schema.md`](https://github.com/peterrk/protocache/blob/c1d594ff3eb8a4e8de8890e594a018c128902a76/schema.md).
 The binary layout is defined by
-[`data-format.md`](https://github.com/peterrk/protocache/blob/014dcd4e81c2a60121b8eefb2eb42c7eaceace90/data-format.md).
+[`data-format.md`](https://github.com/peterrk/protocache/blob/c1d594ff3eb8a4e8de8890e594a018c128902a76/data-format.md).
 
-The .NET binding targets .NET 10 and provides the binding-specific `_x_` alias
-spelling described by the schema document. It does not guarantee Protobuf field
-presence, oneof active-case semantics, or deterministic map serialization.
-Generated accessors and producers in other languages must use compatible
-schemas.
+The .NET binding does not guarantee Protobuf field presence, `oneof` active
+cases, or deterministic map ordering. An optional scalar set to its default
+may read back as absent.
 
-When building from this source tree, an alias must have one repeated field
-numbered 1. Marking that field as deprecated makes the writer emit an empty
-message. For such schemas, regenerate the C# accessor with a generator that
-emits an ordinary message class for the deprecated alias. Older generators
-through v1.2.6 emit a container accessor that can reject the empty message.
+### Writing with the current source tree
 
-## Reflection
+- Use proto3. Each ordinary message needs at least one active field. All
+  values may be defaults. The writer skips deprecated fields and counts
+  them toward field-number density.
+- Active fields must reference available, non-deprecated types, even when
+  a field is unset or a map is empty. Maps allow boolean values but reject
+  boolean keys.
+- A container alias must have exactly one non-deprecated repeated field,
+  numbered 1, named `_` or the .NET spelling `_x_`. To retire an alias,
+  deprecate the whole message.
 
-The writer uses the descriptor exposed by `Google.Protobuf.IMessage` internally.
-The .NET runtime does not provide schema-reflection or dynamic-message reading
-APIs; reading requires generated, strongly typed accessors.
+### Reading across versions
+
+Add fields above the highest previously published field number. Never reuse
+gaps or retired numbers. Readers can access compatible fields in older sparse
+messages and skip unknown fields. Writing with an older schema drops unknown
+fields.
 
 ## License
 

@@ -17,6 +17,7 @@ public class AliasHolder : global::ProtoCache.IUnit {
 	public const ushort _long_map = 4;
 	public const ushort _long_rows = 5;
 	public const ushort _map_rows = 6;
+	public const ushort _revision = 7;
 
 	private global::ProtoCache.Message _core_;
 	public AliasHolder() {}
@@ -68,6 +69,7 @@ public class AliasHolder : global::ProtoCache.IUnit {
 		map_rows_ ??= _core_.GetObject<global::ProtoCache.ObjectArray<global::ProtoCache.Tests.pc.LongMapAlias>>(_map_rows);
 		return map_rows_;
 	}}
+	public int Revision => _core_.GetInt32(_revision);
 }
 
 }

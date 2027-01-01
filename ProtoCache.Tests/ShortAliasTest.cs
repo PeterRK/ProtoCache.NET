@@ -4,6 +4,29 @@
 
 namespace ProtoCache.Tests {
     public class ShortAliasTest {
+        [Test]
+        public void OptionalValuesRoundTripWithoutExplicitDefaultPresence() {
+            var message = new pb.AliasHolder { Revision = 0 };
+            Assert.That(message.HasRevision, Is.True);
+            Assert.That(ProtoCache.Serialize(message), Is.EqualTo(ProtoCache.Serialize(new pb.AliasHolder())));
+            message.Revision = 42;
+            // C++ c1d594f, only optional field 8 set.
+            var expected = Convert.FromHexString("000040002A000000");
+            Assert.That(ProtoCache.Serialize(message), Is.EqualTo(expected));
+            Assert.That(new pc.AliasHolder(expected).Revision, Is.EqualTo(42));
+        }
+
+        [TestCase(31)]
+        [TestCase(32)]
+        [TestCase(4096)]
+        public void BooleanArrayUsesByteLengthPrefix(int count) {
+            var alias = new pb.BoolAlias();
+            alias.X.Add(Enumerable.Range(0, count).Select(i => i % 3 == 0));
+            var view = new pc.BoolAlias();
+            view.Init(new DataView(ProtoCache.Serialize(alias)));
+            AssertValues(view, alias.X.ToArray());
+        }
+
         private static IEnumerable<TestCaseData> BoolPatterns() {
             for (int size = 0; size <= 4; size++) {
                 for (int mask = 0; mask < (1 << size); mask++) {

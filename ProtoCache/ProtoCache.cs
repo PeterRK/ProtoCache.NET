@@ -51,36 +51,112 @@ namespace ProtoCache {
 
         private sealed record WritePlan(FieldDescriptor[] Fields, bool IsAlias);
         private static readonly ConditionalWeakTable<MessageDescriptor, WritePlan> plans = new();
+        private static readonly ConditionalWeakTable<FileDescriptor, string> syntaxes = new();
 
-        private static WritePlan CreatePlan(MessageDescriptor descriptor) {
-            var originFields = descriptor.Fields.InFieldNumberOrder();
-            if (originFields.Count == 0) {
-                throw new ArgumentException(string.Format("no fields in {0}", descriptor.FullName));
+        private static WritePlan CreatePlan(MessageDescriptor root) {
+            // Follow active schema references even for absent fields and empty containers.
+            // Publish only after the whole graph passes, including cycles back to the root.
+            var pending = new Stack<MessageDescriptor>();
+            var built = new Dictionary<MessageDescriptor, WritePlan>();
+            pending.Push(root);
+            while (pending.TryPop(out var type)) {
+                if (built.ContainsKey(type) || (type != root && plans.TryGetValue(type, out _))) {
+                    continue;
+                }
+                built.Add(type, BuildPlan(type, pending));
             }
-            int maxId = originFields[^1].FieldNumber;
-            if (maxId > (12 + 25 * 255)) {
-                throw new ArgumentException(string.Format("too many fields in {0}", descriptor.FullName));
+            foreach (var (type, plan) in built) {
+                if (type != root) plans.TryAdd(type, plan);
             }
-            if ((maxId - originFields.Count) > 6 && maxId > originFields.Count * 2) {
-                throw new ArgumentException(string.Format("message {0} is too sparse", descriptor.FullName));
+            return built[root];
+        }
+
+        private static void RequireProto3(FileDescriptor file) {
+            // ToProto clones the file descriptor, so read its syntax once per file.
+            if (syntaxes.GetValue(file, static f => f.ToProto().Syntax) != "proto3") {
+                throw new ArgumentException($"ProtoCache requires proto3: {file.Name}");
             }
-            bool isAlias = originFields.Count == 1
-                && (originFields[0].Name.Equals("_") || originFields[0].Name.Equals("_x_"));
-            if (isAlias && (!originFields[0].IsRepeated || originFields[0].FieldNumber != 1)) {
-                throw new ArgumentException(string.Format(
-                    "container alias must be repeated and numbered 1: {0}", descriptor.FullName));
+        }
+
+        private static void CheckContainingTypes(MessageDescriptor? type) {
+            for (; type != null; type = type.ContainingType) {
+                if (type.GetOptions()?.Deprecated == true) {
+                    throw new ArgumentException($"cannot serialize deprecated message {type.FullName}");
+                }
+                if (!type.Fields.InFieldNumberOrder().Any(f => f.GetOptions()?.Deprecated != true)) {
+                    throw new ArgumentException($"message has no active fields: {type.FullName}");
+                }
             }
-            // Keep only local metadata. Resolving child plans here would recurse on cyclic schemas.
-            var fields = originFields.Where(field => field.GetOptions()?.Deprecated != true).ToArray();
-            return new WritePlan(fields, isAlias && fields.Length != 0);
+        }
+
+        private static WritePlan BuildPlan(MessageDescriptor descriptor, Stack<MessageDescriptor> pending) {
+            RequireProto3(descriptor.File);
+            CheckContainingTypes(descriptor.ContainingType);
+            if (descriptor.GetOptions()?.Deprecated == true) {
+                throw new ArgumentException($"cannot serialize deprecated message {descriptor.FullName}");
+            }
+
+            // Retired fields reserve their numbers and count toward density.
+            var declared = descriptor.Fields.InFieldNumberOrder();
+            int maxId = declared.Count == 0 ? 0 : declared[^1].FieldNumber;
+            if (maxId > 12 + 25 * 255) {
+                throw new ArgumentException($"too many fields in {descriptor.FullName}");
+            }
+            if (maxId - declared.Count > 6 && maxId > declared.Count * 2) {
+                throw new ArgumentException($"message {descriptor.FullName} is too sparse");
+            }
+
+            var fields = new List<FieldDescriptor>(declared.Count);
+            bool isAlias = false;
+            foreach (var field in declared) {
+                bool retired = field.GetOptions()?.Deprecated == true;
+                if (field.Name is "_" or "_x_") {
+                    if (declared.Count != 1 || field.FieldNumber != 1 || !field.IsRepeated) {
+                        throw new ArgumentException($"container alias must be the only field, repeated and numbered 1: {field.FullName}");
+                    }
+                    if (retired) {
+                        throw new ArgumentException($"deprecate the container alias message instead of its field: {field.FullName}");
+                    }
+                    isAlias = true;
+                }
+                if (retired) {
+                    continue;
+                }
+                var value = field;
+                if (field.IsMap) {
+                    var entry = field.MessageType.Fields.InFieldNumberOrder();
+                    if (entry.Count != 2 || entry[0].FieldNumber != 1 || entry[1].FieldNumber != 2) {
+                        throw new ArgumentException($"invalid map entry in {field.FullName}");
+                    }
+                    var key = entry[0];
+                    if (key.FieldType is not (FieldType.String
+                        or FieldType.Int32 or FieldType.SInt32 or FieldType.SFixed32 or FieldType.UInt32 or FieldType.Fixed32
+                        or FieldType.Int64 or FieldType.SInt64 or FieldType.SFixed64 or FieldType.UInt64 or FieldType.Fixed64)) {
+                        throw new ArgumentException($"unsupported map key type {key.FieldType} in {field.FullName}");
+                    }
+                    value = entry[1];
+                }
+                if (value.FieldType == FieldType.Message) {
+                    pending.Push(value.MessageType);
+                } else if (value.FieldType == FieldType.Enum) {
+                    var type = value.EnumType;
+                    RequireProto3(type.File);
+                    CheckContainingTypes(type.ContainingType);
+                    if (type.GetOptions()?.Deprecated == true) {
+                        throw new ArgumentException($"cannot serialize deprecated enum {type.FullName}");
+                    }
+                }
+                fields.Add(field);
+            }
+            if (fields.Count == 0) {
+                throw new ArgumentException($"message has no active fields: {descriptor.FullName}");
+            }
+            return new WritePlan(fields.ToArray(), isAlias);
         }
 
         public static byte[] Serialize(IMessage message) {
             var plan = plans.GetValue(message.Descriptor, CreatePlan);
             var fields = plan.Fields;
-            if (fields.Length == 0) {
-                return new byte[4];
-            }
             if (plan.IsAlias) {
                 var field = fields[0];
                 var unit = SerializeField(message, field);
@@ -103,7 +179,7 @@ namespace ProtoCache {
             }
 
             int section = (parts.Length + 12) / 25;
-            int size = 1 + section * 2;
+            long size = 1 + section * 2;
             int cnt = 0;
             uint head = (uint)section;
             for (int i = 0; i < Math.Min(12, parts.Length); i++) {
@@ -131,11 +207,8 @@ namespace ProtoCache {
                 } else {
                     size += 1 + one.Length / 4;
                 }
-                if (size >= (1 << 30)) {
-                    throw new ArgumentException("message size overflow");
-                }
             }
-            var data = new byte[size * 4];
+            var data = AllocateWords(size);
             BinaryPrimitives.WriteUInt32LittleEndian(data, head);
 
             int off = 4;
@@ -194,31 +267,29 @@ namespace ProtoCache {
             return data;
         }
 
+        private static byte[] AllocateWords(long words) {
+            if (words > Array.MaxLength / 4) {
+                throw new ArgumentException("serialized data exceeds the byte array limit");
+            }
+            return new byte[(int)words * 4];
+        }
+
         private static byte[] Serialize(string value) {
             int byteCount = Encoding.UTF8.GetByteCount(value);
-            if (byteCount == 0) {
-                return Serialize(ReadOnlySpan<byte>.Empty);
-            }
             byte[] data = CreateBytesUnit(byteCount, out int prefixSize);
             Encoding.UTF8.GetBytes(value.AsSpan(), data.AsSpan(prefixSize, byteCount));
             return data;
         }
 
-        private static byte[] Serialize(ByteString value) => Serialize(value.Span);
-
-
-        private static byte[] Serialize(ReadOnlySpan<byte> value) {
-            if (value.Length >= (1 << 28)) {
-                throw new ArgumentException("too long string");
-            }
+        private static byte[] Serialize(ByteString value) {
             byte[] data = CreateBytesUnit(value.Length, out int prefixSize);
-            value.CopyTo(data.AsSpan(prefixSize, value.Length));
+            value.Span.CopyTo(data.AsSpan(prefixSize));
             return data;
         }
 
         private static byte[] CreateBytesUnit(int length, out int prefixSize) {
             if ((uint)length >= (1U << 30)) {
-                throw new ArgumentException("too long string");
+                throw new ArgumentException("byte length exceeds the 30-bit wire limit");
             }
             Span<byte> tmp = stackalloc byte[5];
             var mark = (uint)length << 2;
@@ -380,11 +451,11 @@ namespace ProtoCache {
                         if (v.Count == 0) {
                             return null;
                         }
-                        var vec = new byte[v.Count];
+                        var data = CreateBytesUnit(v.Count, out int prefixSize);
                         for (int i = 0; i < v.Count; i++) {
-                            vec[i] = v[i] ? (byte)1 : (byte)0;
+                            data[prefixSize + i] = v[i] ? (byte)1 : (byte)0;
                         }
-                        return Serialize(vec.AsSpan());
+                        return data;
                     }
                 case FieldType.Enum:
                     return SerializeEnumList((IEnumerable)value);
@@ -473,10 +544,7 @@ namespace ProtoCache {
             if (list.Count == 0) {
                 return null;
             }
-            if (list.Count >= (1 << 28)) {
-                throw new ArgumentException("array size overflow");
-            }
-            var data = new byte[4 + list.Count * width * 4];
+            var data = AllocateWords(1L + (long)list.Count * width);
             BinaryPrimitives.WriteUInt32LittleEndian(data, (uint)((list.Count << 2) | width));
             var view = new Span<byte>(data);
             int off = 4;
@@ -489,11 +557,7 @@ namespace ProtoCache {
 
         private static byte[] SerializeObjectList(byte[][] parts) {
             BestArray ret = DetectBestArray(parts);
-            ret.size += 1;
-            if (ret.size >= (1 << 30)) {
-                throw new ArgumentException("array size overflow");
-            }
-            var data = new byte[(int)ret.size * 4];
+            var data = AllocateWords(1 + ret.size);
             BinaryPrimitives.WriteUInt32LittleEndian(data, (uint)((parts.Length << 2) | ret.width));
             ret.width *= 4;
 
@@ -522,11 +586,7 @@ namespace ProtoCache {
         private static byte[] CreateMap(PerfectHash index, int keyWords, int valueWords,
                                         long bodyWords, out int bodyOffset) {
             int indexWords = (index.ByteSize + 3) / 4;
-            long size = indexWords + bodyWords;
-            if (size > Array.MaxLength / 4) {
-                throw new ArgumentException("map size overflow");
-            }
-            var data = new byte[(int)size * 4];
+            var data = AllocateWords(indexWords + bodyWords);
             index.Data.CopyTo(data);
             uint mark = (uint)index.Size | ((uint)keyWords << 30) | ((uint)valueWords << 28);
             BinaryPrimitives.WriteUInt32LittleEndian(data, mark);
@@ -549,11 +609,6 @@ namespace ProtoCache {
             var fields = field.MessageType.Fields.InFieldNumberOrder();
             var keyField = fields[0];
             var valueField = fields[1];
-            if (keyField.FieldType is not (FieldType.String
-                or FieldType.Int32 or FieldType.SInt32 or FieldType.SFixed32 or FieldType.UInt32 or FieldType.Fixed32
-                or FieldType.Int64 or FieldType.SInt64 or FieldType.SFixed64 or FieldType.UInt64 or FieldType.Fixed64)) {
-                throw new ArgumentException($"unsupported map key type: {keyField.FieldType}");
-            }
 
             var keys = new byte[dict.Count][];
             var values = new byte[dict.Count][];

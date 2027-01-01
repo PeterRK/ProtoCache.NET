@@ -77,16 +77,10 @@ jobs:
           test -f "artifacts/packages/ProtoCache.$PACKAGE_VERSION.nupkg"
           test -f "artifacts/packages/ProtoCache.$PACKAGE_VERSION.snupkg"
 
-      - name: Test package restore in a clean project
-        shell: bash
-        run: |
-          smoke_dir="$RUNNER_TEMP/protocache-package-smoke"
-          dotnet new console --framework net10.0 --output "$smoke_dir"
-          dotnet add "$smoke_dir" package ProtoCache --version "$PACKAGE_VERSION" --no-restore
-          dotnet restore "$smoke_dir" \
-            --source "$GITHUB_WORKSPACE/artifacts/packages" \
-            --source https://api.nuget.org/v3/index.json
-          dotnet build "$smoke_dir" --configuration Release --no-restore
+      - name: Run standalone consumer against the release package
+        env:
+          NUGET_PACKAGES: ${{ runner.temp }}/consumer
+        run: dotnet run --project ProtoCache.PackageTest -c Release -p:ProtoCacheVersion="$PACKAGE_VERSION"
 
       - name: Upload package artifacts
         uses: actions/upload-artifact@v7

@@ -75,10 +75,11 @@ namespace ProtoCache.Tests.pb {
             "CwoDa2V5GAEgASgJEhkKBXZhbHVlGAIgASgOMgoudGVzdC5Nb2RlOgI4ASI3",
             "CgdDeWNsaWNBEg0KBXZhbHVlGAEgASgFEh0KBmN5Y2xpYxgCIAEoCzINLnRl",
             "c3QuQ3ljbGljQiI3CgdDeWNsaWNCEg0KBXZhbHVlGAEgASgFEh0KBmN5Y2xp",
-            "YxgCIAEoCzINLnRlc3QuQ3ljbGljQSI0CgpEZXByZWNhdGVkEhAKBGp1bmsY",
-            "ASABKAVCAhgBGhQKBVZhbGlkEgsKA3ZhbBgBIAEoBSoqCgRNb2RlEgoKBk1P",
-            "REVfQRAAEgoKBk1PREVfQhABEgoKBk1PREVfQxACQhn4AQGqAhNQcm90b0Nh",
-            "Y2hlLlRlc3RzLnBiYgZwcm90bzM="));
+            "YxgCIAEoCzINLnRlc3QuQ3ljbGljQSJbCgpEZXByZWNhdGVkEhAKBGp1bmsY",
+            "ASABKAVCAhgBEiUKBWNoaWxkGAggASgLMhYudGVzdC5EZXByZWNhdGVkLlZh",
+            "bGlkGhQKBVZhbGlkEgsKA3ZhbBgBIAEoBSoqCgRNb2RlEgoKBk1PREVfQRAA",
+            "EgoKBk1PREVfQhABEgoKBk1PREVfQxACQhn4AQGqAhNQcm90b0NhY2hlLlRl",
+            "c3RzLnBiYgZwcm90bzM="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { },
           new pbr::GeneratedClrTypeInfo(new[] {typeof(global::ProtoCache.Tests.pb.Mode), }, null, new pbr::GeneratedClrTypeInfo[] {
@@ -90,7 +91,7 @@ namespace ProtoCache.Tests.pb {
             new pbr::GeneratedClrTypeInfo(typeof(global::ProtoCache.Tests.pb.MapCases), global::ProtoCache.Tests.pb.MapCases.Parser, new[]{ "StringBool", "Int32Int32", "Uint32Uint32", "Int64Int64", "Uint64Uint64", "StringFloat", "StringDouble", "StringBytes", "StringString", "StringMessage", "StringEnum" }, null, null, null, new pbr::GeneratedClrTypeInfo[] { null, null, null, null, null, null, null, null, null, null, null, }),
             new pbr::GeneratedClrTypeInfo(typeof(global::ProtoCache.Tests.pb.CyclicA), global::ProtoCache.Tests.pb.CyclicA.Parser, new[]{ "Value", "Cyclic" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::ProtoCache.Tests.pb.CyclicB), global::ProtoCache.Tests.pb.CyclicB.Parser, new[]{ "Value", "Cyclic" }, null, null, null, null),
-            new pbr::GeneratedClrTypeInfo(typeof(global::ProtoCache.Tests.pb.Deprecated), global::ProtoCache.Tests.pb.Deprecated.Parser, new[]{ "Junk" }, null, null, null, new pbr::GeneratedClrTypeInfo[] { new pbr::GeneratedClrTypeInfo(typeof(global::ProtoCache.Tests.pb.Deprecated.Types.Valid), global::ProtoCache.Tests.pb.Deprecated.Types.Valid.Parser, new[]{ "Val" }, null, null, null, null)})
+            new pbr::GeneratedClrTypeInfo(typeof(global::ProtoCache.Tests.pb.Deprecated), global::ProtoCache.Tests.pb.Deprecated.Parser, new[]{ "Junk", "Child" }, null, null, null, new pbr::GeneratedClrTypeInfo[] { new pbr::GeneratedClrTypeInfo(typeof(global::ProtoCache.Tests.pb.Deprecated.Types.Valid), global::ProtoCache.Tests.pb.Deprecated.Types.Valid.Parser, new[]{ "Val" }, null, null, null, null)})
           }));
     }
     #endregion
@@ -3291,6 +3292,7 @@ namespace ProtoCache.Tests.pb {
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public Deprecated(Deprecated other) : this() {
       junk_ = other.junk_;
+      child_ = other.child_ != null ? other.child_.Clone() : null;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -3313,6 +3315,21 @@ namespace ProtoCache.Tests.pb {
       }
     }
 
+    /// <summary>Field number for the "child" field.</summary>
+    public const int ChildFieldNumber = 8;
+    private global::ProtoCache.Tests.pb.Deprecated.Types.Valid child_;
+    /// <summary>
+    /// Six gaps, counting the retired field.
+    /// </summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public global::ProtoCache.Tests.pb.Deprecated.Types.Valid Child {
+      get { return child_; }
+      set {
+        child_ = value;
+      }
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -3329,6 +3346,7 @@ namespace ProtoCache.Tests.pb {
         return true;
       }
       if (Junk != other.Junk) return false;
+      if (!object.Equals(Child, other.Child)) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -3337,6 +3355,7 @@ namespace ProtoCache.Tests.pb {
     public override int GetHashCode() {
       int hash = 1;
       if (Junk != 0) hash ^= Junk.GetHashCode();
+      if (child_ != null) hash ^= Child.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -3359,6 +3378,10 @@ namespace ProtoCache.Tests.pb {
         output.WriteRawTag(8);
         output.WriteInt32(Junk);
       }
+      if (child_ != null) {
+        output.WriteRawTag(66);
+        output.WriteMessage(Child);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -3373,6 +3396,10 @@ namespace ProtoCache.Tests.pb {
         output.WriteRawTag(8);
         output.WriteInt32(Junk);
       }
+      if (child_ != null) {
+        output.WriteRawTag(66);
+        output.WriteMessage(Child);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -3385,6 +3412,9 @@ namespace ProtoCache.Tests.pb {
       int size = 0;
       if (Junk != 0) {
         size += 1 + pb::CodedOutputStream.ComputeInt32Size(Junk);
+      }
+      if (child_ != null) {
+        size += 1 + pb::CodedOutputStream.ComputeMessageSize(Child);
       }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
@@ -3400,6 +3430,12 @@ namespace ProtoCache.Tests.pb {
       }
       if (other.Junk != 0) {
         Junk = other.Junk;
+      }
+      if (other.child_ != null) {
+        if (child_ == null) {
+          Child = new global::ProtoCache.Tests.pb.Deprecated.Types.Valid();
+        }
+        Child.MergeFrom(other.Child);
       }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
@@ -3420,6 +3456,13 @@ namespace ProtoCache.Tests.pb {
             Junk = input.ReadInt32();
             break;
           }
+          case 66: {
+            if (child_ == null) {
+              Child = new global::ProtoCache.Tests.pb.Deprecated.Types.Valid();
+            }
+            input.ReadMessage(Child);
+            break;
+          }
         }
       }
     #endif
@@ -3437,6 +3480,13 @@ namespace ProtoCache.Tests.pb {
             break;
           case 8: {
             Junk = input.ReadInt32();
+            break;
+          }
+          case 66: {
+            if (child_ == null) {
+              Child = new global::ProtoCache.Tests.pb.Deprecated.Types.Valid();
+            }
+            input.ReadMessage(Child);
             break;
           }
         }

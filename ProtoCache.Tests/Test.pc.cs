@@ -341,6 +341,7 @@ public class Deprecated : global::ProtoCache.IUnit {
 		public int Val => _core_.GetInt32(_val);
 	}
 
+	public const ushort _child = 7;
 
 	private global::ProtoCache.Message _core_;
 	public Deprecated() {}
@@ -348,8 +349,14 @@ public class Deprecated : global::ProtoCache.IUnit {
 	public bool HasField(ushort id) => _core_.HasField(id);
 	public void Init(global::ProtoCache.DataView data) {
 		_core_.Init(data);
+		child_ = null;
 	}
 
+	private global::ProtoCache.Tests.pc.Deprecated.Valid? child_ = null;
+	public global::ProtoCache.Tests.pc.Deprecated.Valid Child { get {
+		child_ ??= _core_.GetObject<global::ProtoCache.Tests.pc.Deprecated.Valid>(_child);
+		return child_;
+	}}
 }
 
 }

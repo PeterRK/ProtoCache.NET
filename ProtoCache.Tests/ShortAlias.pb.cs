@@ -28,23 +28,24 @@ namespace ProtoCache.Tests.pb {
             "EgsKA194XxgBIAMoCCIYCglMb25nQWxpYXMSCwoDX3hfGAEgAygDImcKDExv",
             "bmdNYXBBbGlhcxItCgNfeF8YASADKAsyIC5zaG9ydF9hbGlhcy5Mb25nTWFw",
             "QWxpYXMuWEVudHJ5GigKBlhFbnRyeRILCgNrZXkYASABKAMSDQoFdmFsdWUY",
-            "AiABKAM6AjgBIoYDCgtBbGlhc0hvbGRlchIlCgVmbGFncxgBIAEoCzIWLnNo",
+            "AiABKAM6AjgBIqoDCgtBbGlhc0hvbGRlchIlCgVmbGFncxgBIAEoCzIWLnNo",
             "b3J0X2FsaWFzLkJvb2xBbGlhcxIkCgRyb3dzGAIgAygLMhYuc2hvcnRfYWxp",
             "YXMuQm9vbEFsaWFzEjYKB2VudHJpZXMYAyADKAsyJS5zaG9ydF9hbGlhcy5B",
             "bGlhc0hvbGRlci5FbnRyaWVzRW50cnkSJQoFbG9uZ3MYBCABKAsyFi5zaG9y",
             "dF9hbGlhcy5Mb25nQWxpYXMSKwoIbG9uZ19tYXAYBSABKAsyGS5zaG9ydF9h",
             "bGlhcy5Mb25nTWFwQWxpYXMSKQoJbG9uZ19yb3dzGAYgAygLMhYuc2hvcnRf",
             "YWxpYXMuTG9uZ0FsaWFzEisKCG1hcF9yb3dzGAcgAygLMhkuc2hvcnRfYWxp",
-            "YXMuTG9uZ01hcEFsaWFzGkYKDEVudHJpZXNFbnRyeRILCgNrZXkYASABKAUS",
-            "JQoFdmFsdWUYAiABKAsyFi5zaG9ydF9hbGlhcy5Cb29sQWxpYXM6AjgBQhaq",
-            "AhNQcm90b0NhY2hlLlRlc3RzLnBiYgZwcm90bzM="));
+            "YXMuTG9uZ01hcEFsaWFzEhUKCHJldmlzaW9uGAggASgFSACIAQEaRgoMRW50",
+            "cmllc0VudHJ5EgsKA2tleRgBIAEoBRIlCgV2YWx1ZRgCIAEoCzIWLnNob3J0",
+            "X2FsaWFzLkJvb2xBbGlhczoCOAFCCwoJX3JldmlzaW9uQhaqAhNQcm90b0Nh",
+            "Y2hlLlRlc3RzLnBiYgZwcm90bzM="));
       descriptor = pbr::FileDescriptor.FromGeneratedCode(descriptorData,
           new pbr::FileDescriptor[] { },
           new pbr::GeneratedClrTypeInfo(null, null, new pbr::GeneratedClrTypeInfo[] {
             new pbr::GeneratedClrTypeInfo(typeof(global::ProtoCache.Tests.pb.BoolAlias), global::ProtoCache.Tests.pb.BoolAlias.Parser, new[]{ "X" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::ProtoCache.Tests.pb.LongAlias), global::ProtoCache.Tests.pb.LongAlias.Parser, new[]{ "X" }, null, null, null, null),
             new pbr::GeneratedClrTypeInfo(typeof(global::ProtoCache.Tests.pb.LongMapAlias), global::ProtoCache.Tests.pb.LongMapAlias.Parser, new[]{ "X" }, null, null, null, new pbr::GeneratedClrTypeInfo[] { null, }),
-            new pbr::GeneratedClrTypeInfo(typeof(global::ProtoCache.Tests.pb.AliasHolder), global::ProtoCache.Tests.pb.AliasHolder.Parser, new[]{ "Flags", "Rows", "Entries", "Longs", "LongMap", "LongRows", "MapRows" }, null, null, null, new pbr::GeneratedClrTypeInfo[] { null, })
+            new pbr::GeneratedClrTypeInfo(typeof(global::ProtoCache.Tests.pb.AliasHolder), global::ProtoCache.Tests.pb.AliasHolder.Parser, new[]{ "Flags", "Rows", "Entries", "Longs", "LongMap", "LongRows", "MapRows", "Revision" }, new[]{ "Revision" }, null, null, new pbr::GeneratedClrTypeInfo[] { null, })
           }));
     }
     #endregion
@@ -596,6 +597,7 @@ namespace ProtoCache.Tests.pb {
   {
     private static readonly pb::MessageParser<AliasHolder> _parser = new pb::MessageParser<AliasHolder>(() => new AliasHolder());
     private pb::UnknownFieldSet _unknownFields;
+    private int _hasBits0;
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public static pb::MessageParser<AliasHolder> Parser { get { return _parser; } }
@@ -623,6 +625,7 @@ namespace ProtoCache.Tests.pb {
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public AliasHolder(AliasHolder other) : this() {
+      _hasBits0 = other._hasBits0;
       flags_ = other.flags_ != null ? other.flags_.Clone() : null;
       rows_ = other.rows_.Clone();
       entries_ = other.entries_.Clone();
@@ -630,6 +633,7 @@ namespace ProtoCache.Tests.pb {
       longMap_ = other.longMap_ != null ? other.longMap_.Clone() : null;
       longRows_ = other.longRows_.Clone();
       mapRows_ = other.mapRows_.Clone();
+      revision_ = other.revision_;
       _unknownFields = pb::UnknownFieldSet.Clone(other._unknownFields);
     }
 
@@ -719,6 +723,31 @@ namespace ProtoCache.Tests.pb {
       get { return mapRows_; }
     }
 
+    /// <summary>Field number for the "revision" field.</summary>
+    public const int RevisionFieldNumber = 8;
+    private int revision_;
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public int Revision {
+      get { if ((_hasBits0 & 1) != 0) { return revision_; } else { return 0; } }
+      set {
+        _hasBits0 |= 1;
+        revision_ = value;
+      }
+    }
+    /// <summary>Gets whether the "revision" field is set</summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public bool HasRevision {
+      get { return (_hasBits0 & 1) != 0; }
+    }
+    /// <summary>Clears the value of the "revision" field</summary>
+    [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
+    [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
+    public void ClearRevision() {
+      _hasBits0 &= ~1;
+    }
+
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute]
     [global::System.CodeDom.Compiler.GeneratedCode("protoc", null)]
     public override bool Equals(object other) {
@@ -741,6 +770,7 @@ namespace ProtoCache.Tests.pb {
       if (!object.Equals(LongMap, other.LongMap)) return false;
       if(!longRows_.Equals(other.longRows_)) return false;
       if(!mapRows_.Equals(other.mapRows_)) return false;
+      if (Revision != other.Revision) return false;
       return Equals(_unknownFields, other._unknownFields);
     }
 
@@ -755,6 +785,7 @@ namespace ProtoCache.Tests.pb {
       if (longMap_ != null) hash ^= LongMap.GetHashCode();
       hash ^= longRows_.GetHashCode();
       hash ^= mapRows_.GetHashCode();
+      if (HasRevision) hash ^= Revision.GetHashCode();
       if (_unknownFields != null) {
         hash ^= _unknownFields.GetHashCode();
       }
@@ -789,6 +820,10 @@ namespace ProtoCache.Tests.pb {
       }
       longRows_.WriteTo(output, _repeated_longRows_codec);
       mapRows_.WriteTo(output, _repeated_mapRows_codec);
+      if (HasRevision) {
+        output.WriteRawTag(64);
+        output.WriteInt32(Revision);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(output);
       }
@@ -815,6 +850,10 @@ namespace ProtoCache.Tests.pb {
       }
       longRows_.WriteTo(ref output, _repeated_longRows_codec);
       mapRows_.WriteTo(ref output, _repeated_mapRows_codec);
+      if (HasRevision) {
+        output.WriteRawTag(64);
+        output.WriteInt32(Revision);
+      }
       if (_unknownFields != null) {
         _unknownFields.WriteTo(ref output);
       }
@@ -838,6 +877,9 @@ namespace ProtoCache.Tests.pb {
       }
       size += longRows_.CalculateSize(_repeated_longRows_codec);
       size += mapRows_.CalculateSize(_repeated_mapRows_codec);
+      if (HasRevision) {
+        size += 1 + pb::CodedOutputStream.ComputeInt32Size(Revision);
+      }
       if (_unknownFields != null) {
         size += _unknownFields.CalculateSize();
       }
@@ -872,6 +914,9 @@ namespace ProtoCache.Tests.pb {
       }
       longRows_.Add(other.longRows_);
       mapRows_.Add(other.mapRows_);
+      if (other.HasRevision) {
+        Revision = other.Revision;
+      }
       _unknownFields = pb::UnknownFieldSet.MergeFrom(_unknownFields, other._unknownFields);
     }
 
@@ -924,6 +969,10 @@ namespace ProtoCache.Tests.pb {
             mapRows_.AddEntriesFrom(input, _repeated_mapRows_codec);
             break;
           }
+          case 64: {
+            Revision = input.ReadInt32();
+            break;
+          }
         }
       }
     #endif
@@ -974,6 +1023,10 @@ namespace ProtoCache.Tests.pb {
           }
           case 58: {
             mapRows_.AddEntriesFrom(ref input, _repeated_mapRows_codec);
+            break;
+          }
+          case 64: {
+            Revision = input.ReadInt32();
             break;
           }
         }

@@ -14,4 +14,5 @@ message AliasHolder {
   LongMapAlias long_map = 5;
   repeated LongAlias long_rows = 6;
   repeated LongMapAlias map_rows = 7;
+  optional int32 revision = 8;
 }

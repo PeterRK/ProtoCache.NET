@@ -6,6 +6,21 @@ namespace ProtoCache.Tests {
     public class EdgeCaseTest {
         private static int allocationSink;
 
+        [Test]
+        public void DefaultViewRepresentsMissingData() {
+            DataView view = default;
+            Assert.That(view.IsValid, Is.False);
+            Assert.That(view.Size, Is.Zero);
+            Assert.That(view.Span.IsEmpty && view.Memory.IsEmpty, Is.True);
+            Assert.That(DataView.Empty.IsValid, Is.True);
+
+            var root = new pc.Main(ProtoCache.Serialize(new pb.Main { I32 = 7, Flags = { true } }));
+            Assert.That(root.Flags.Size, Is.EqualTo(1));
+            root.Init(view);
+            Assert.That(root.I32, Is.Zero);
+            Assert.That(root.Flags.Size, Is.Zero);
+            Assert.That(root.Index.Size, Is.Zero);
+        }
 
         [Test]
         public void EmptyMessageTest() {
@@ -61,8 +76,56 @@ namespace ProtoCache.Tests {
                 Assert.That(view.HasField(0), Is.False);
                 Assert.That(deprecated.HasField(0), Is.False);
             });
+
+            var message = new pb.Deprecated {
+                Junk = 123, Child = new pb.Deprecated.Types.Valid { Val = 42 }
+            };
+            raw = ProtoCache.Serialize(message);
+            // C++ c1d594f fixture. The retired field counts toward density, leaving six gaps.
+            Assert.That(raw, Is.EqualTo(Convert.FromHexString("00008000000100002A000000")));
+            Assert.That(new pc.Deprecated(raw).Child.Val, Is.EqualTo(42));
         }
         #pragma warning restore CS0612
+
+        [Test]
+        public void HistoricalSparseMessageRemainsReadable() {
+            // Only field 8 is present. Its scalar value has the same low bits as an object offset.
+            var view = new Message();
+            view.Init(new DataView(Convert.FromHexString("0000400003000000")));
+            Assert.That(view.GetInt32(0), Is.Zero);
+            Assert.That(view.HasField(7), Is.True);
+            Assert.That(view.GetInt32(7), Is.EqualTo(3));
+        }
+
+        [Test]
+        public void CppBooleanMapValuesAreReadable() {
+            // C++ c1d594f. Both the false value and its key must be present.
+            var raw = Convert.FromHexString(
+                "000100000700000002000050C9861B50FF33FFFFFFFFFFFF0462000001000000" +
+                "0461000000000000");
+            var flags = new pc.MapCases(raw).StringBool;
+            Assert.That(flags.Size, Is.EqualTo(2));
+            Assert.That(flags.Find("a"), Is.Not.Negative);
+            Assert.That(flags.Find("b"), Is.Not.Negative);
+            Assert.That(flags.Value(flags.Find("a")), Is.False);
+            Assert.That(flags.Value(flags.Find("b")), Is.True);
+        }
+
+        [Test]
+        public void OlderReaderSkipsUnknownExternalFields() {
+            // Copied from C++ c1d594f with string note appended to Small (6) and Main (33).
+            var raw = Convert.FromHexString(
+                "010100100400000000010800030000000F0000002B0000004700000000010400" +
+                "0B000000070000004C6F726967696E616C206368696C64206E6F746505000000" +
+                "0700000058616E6F74686572206669656C6420656E746972656C790048756E6B" +
+                "6E6F776E20726F6F74206669656C6400");
+            var root = new pc.Main(raw);
+            Assert.That(root.I32, Is.EqualTo(3));
+            Assert.That(root.Object.I32, Is.EqualTo(11));
+            Assert.That(root.Object.HasField(5), Is.True);
+            Assert.That(root.HasField(32), Is.True);
+            Assert.That(root.Strv.Get(0), Is.EqualTo("another field entirely"));
+        }
 
         [Test]
         public void CompressionRoundTripPatternsTest() {
