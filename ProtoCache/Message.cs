@@ -11,9 +11,12 @@ namespace ProtoCache {
         public Message() => data = empty;
 
         public void Init(DataView data) {
-            if (!data.IsValid) {
+            if (data.IsMissing) {
                 this.data = empty;
                 return;
+            }
+            if (data.Size < 4) {
+                throw new ArgumentException("missing message header");
             }
             this.data = data;
         }
@@ -80,7 +83,7 @@ namespace ProtoCache {
 
         public readonly bool GetBool(ushort id) {
             var field = GetField(id);
-            if (!field.IsValid) {
+            if (field.IsMissing) {
                 return false;
             }
             return field.Span[0] != 0;
@@ -88,7 +91,7 @@ namespace ProtoCache {
 
         public readonly int GetInt32(ushort id) {
             var field = GetField(id);
-            if (!field.IsValid) {
+            if (field.IsMissing) {
                 return 0;
             }
             return field.GetInt32();
@@ -96,7 +99,7 @@ namespace ProtoCache {
 
         public readonly long GetInt64(ushort id) {
             var field = GetField(id);
-            if (!field.IsValid) {
+            if (field.IsMissing) {
                 return 0;
             }
             return field.GetInt64();
@@ -104,7 +107,7 @@ namespace ProtoCache {
 
         public readonly uint GetUInt32(ushort id) {
             var field = GetField(id);
-            if (!field.IsValid) {
+            if (field.IsMissing) {
                 return 0;
             }
             return field.GetUInt32();
@@ -112,7 +115,7 @@ namespace ProtoCache {
 
         public readonly ulong GetUInt64(ushort id) {
             var field = GetField(id);
-            if (!field.IsValid) {
+            if (field.IsMissing) {
                 return 0;
             }
             return field.GetUInt64();
@@ -120,7 +123,7 @@ namespace ProtoCache {
 
         public readonly float GetFloat32(ushort id) {
             var field = GetField(id);
-            if (!field.IsValid) {
+            if (field.IsMissing) {
                 return 0;
             }
             return field.GetFloat32();
@@ -128,7 +131,7 @@ namespace ProtoCache {
 
         public readonly double GetFloat64(ushort id) {
             var field = GetField(id);
-            if (!field.IsValid) {
+            if (field.IsMissing) {
                 return 0;
             }
             return field.GetFloat64();
@@ -136,7 +139,7 @@ namespace ProtoCache {
 
         public readonly ReadOnlySpan<byte> GetBytes(ushort id) {
             var field = GetField(id);
-            if (!field.IsValid) {
+            if (field.IsMissing) {
                 return ReadOnlySpan<byte>.Empty;
             }
             return Bytes.ExtractRaw(IUnit.Jump(field));
@@ -144,7 +147,7 @@ namespace ProtoCache {
 
         public readonly string GetString(ushort id) {
             var field = GetField(id);
-            if (!field.IsValid) {
+            if (field.IsMissing) {
                 return "";
             }
             return Bytes.ExtractString(IUnit.Jump(field));
@@ -152,7 +155,7 @@ namespace ProtoCache {
 
         public readonly T GetObject<T>(ushort id) where T : class, IUnit, new() {
             var field = GetField(id);
-            if (!field.IsValid) {
+            if (field.IsMissing) {
                 var unit = new T();
                 unit.Init(DataView.Null);
                 return unit;

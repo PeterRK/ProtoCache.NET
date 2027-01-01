@@ -12,7 +12,9 @@ namespace ProtoCache {
         public static readonly DataView Null = default;
         public static readonly DataView Empty = new([], 0);
 
-        public bool IsValid => data != null && start >= 0;
+        // Only a missing view denotes an absent field. An invalid offset is a read error.
+        internal bool IsMissing => data == null;
+        public bool IsValid => data != null && (uint)start <= (uint)data.Length;
         public int Size => IsValid ? data.Length - start : 0;
         public ReadOnlySpan<byte> Span => data.AsSpan()[start..];
         public ReadOnlyMemory<byte> Memory => new ReadOnlyMemory<byte>(data)[start..];

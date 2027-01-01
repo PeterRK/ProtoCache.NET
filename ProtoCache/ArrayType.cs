@@ -17,7 +17,7 @@ namespace ProtoCache {
             => Bytes.ExtractRaw(IUnit.Jump(At(idx)));
 
         protected void Init(DataView data, int word) {
-            if (!data.IsValid) {
+            if (data.IsMissing) {
                 size = 0;
                 width = word * 4;
                 body = DataView.Empty;

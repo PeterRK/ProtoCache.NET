@@ -12,7 +12,7 @@ namespace ProtoCache {
         public bool Get(int idx) => body.Span[idx] != 0;
 
         public void Init(DataView data) {
-            if (!data.IsValid) {
+            if (data.IsMissing) {
                 body = ReadOnlyMemory<byte>.Empty;
                 return;
             }

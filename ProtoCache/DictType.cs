@@ -21,7 +21,7 @@ namespace ProtoCache {
             => Bytes.ExtractRaw(IUnit.Jump(ValueAt(idx)));
 
         protected void Init(DataView data, int keyWord, int valueWord) {
-            if (!data.IsValid) {
+            if (data.IsMissing) {
                 body = DataView.Empty;
                 index = empty;
                 keyWidth = keyWord * 4;

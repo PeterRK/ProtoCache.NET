@@ -9,6 +9,21 @@ namespace ProtoCache.Tests;
 
 public class SerializationBoundaryTest {
     [Test]
+    public void MixedSlotWidthsPreserveExternalObjectOrderAcrossSections() {
+        var message = new pb.Main {
+            I32 = 3, I64 = 9, Str = "abcdefghijkl",
+            Data = ByteString.CopyFromUtf8("12345678"), U64V = { 1, 2 }
+        };
+        // The string and array slots both point 20 bytes forward, past the inline slots.
+        var expected = Convert.FromHexString(
+            "0121D0000100000000001C00" +
+            "0300000009000000000000001700000020313233343536373800000017000000" +
+            "306162636465666768696A6B6C000000" +
+            "0A00000001000000000000000200000000000000");
+        Assert.That(ProtoCache.Serialize(message), Is.EqualTo(expected));
+    }
+
+    [Test]
     public void OversizedWordCountsAreRejectedBeforeByteConversion() {
         var allocate = typeof(ProtoCache).GetMethod("AllocateWords",
             BindingFlags.Static | BindingFlags.NonPublic)!;

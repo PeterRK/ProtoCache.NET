@@ -23,6 +23,43 @@ namespace ProtoCache.Tests {
         }
 
         [Test]
+        public void ViewCanEndExactlyAtBufferBoundary() {
+            var end = new DataView(new byte[4]).Forward(4);
+            Assert.That(end.IsValid, Is.True);
+            Assert.That(end.Size, Is.Zero);
+            Assert.That(end.Span.IsEmpty && end.Memory.IsEmpty, Is.True);
+            Assert.That(end.Forward(1).IsValid, Is.False);
+        }
+
+        [TestCase(-1)]
+        [TestCase(5)]
+        [TestCase(int.MaxValue)]
+        public void InvalidViewIsNotAMissingField(int offset) {
+            var view = new DataView(new byte[4], offset);
+            Assert.That(view.IsValid, Is.False);
+            Assert.That(view.Size, Is.Zero);
+            Assert.That(() => new pc.Main().Init(view), Throws.InstanceOf<ArgumentException>());
+            Assert.That(() => new Int32Array().Init(view), Throws.InstanceOf<ArgumentException>());
+            Assert.That(() => new BoolArray().Init(view), Throws.InstanceOf<ArgumentException>());
+            Assert.That(() => new StringDict.Int32Value().Init(view), Throws.InstanceOf<ArgumentException>());
+        }
+
+        [TestCase(3u)]          // zero distance
+        [TestCase(7u)]          // points just beyond the slot
+        [TestCase(0xffffffffu)] // would wrap back to the preceding word
+        public void ObjectOffsetsMustPointForwardInsideTheBuffer(uint mark) {
+            var raw = new byte[8];
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(raw.AsSpan(4), mark);
+            Assert.That(() => IUnit.Jump(new DataView(raw, 4)), Throws.InstanceOf<ArgumentException>());
+        }
+
+        [Test]
+        public void TruncatedScalarSlotDoesNotReadAsDefault() {
+            var root = new pc.Main(Convert.FromHexString("01010000"));
+            Assert.That(() => root.I32, Throws.InstanceOf<ArgumentException>());
+        }
+
+        [Test]
         public void EmptyMessageTest() {
             var raw = ProtoCache.Serialize(new pb.Main());
             Assert.That(raw, Has.Length.EqualTo(4));

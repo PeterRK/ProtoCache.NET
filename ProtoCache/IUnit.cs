@@ -16,7 +16,11 @@ namespace ProtoCache {
         public static DataView Jump(DataView data) {
             var mark = data.GetUInt32();
             if ((mark & 3) == 3) {
-                return data.Forward((int)(mark & 0xfffffffc));
+                uint distance = mark & ~3U;
+                if (distance == 0 || distance >= data.Size) {
+                    throw new ArgumentException("invalid object offset");
+                }
+                return data.Forward((int)distance);
             }
             return data;
         }
